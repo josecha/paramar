@@ -66,9 +66,17 @@ body:has(#intro:not([hidden])):before{display:none}
 #bridge h1{font-size:clamp(2.3rem,8vw,5rem)}
 #bridge span{display:block;font-weight:600;font-size:.6em;color:#145453;margin-bottom:.4em;letter-spacing:-.03em}
 #bridge,#pick{animation:arrive .45s ease-out}
+
+#ask{max-width:390px;margin:0 auto;padding:0 6px}
+#ask p{font-size:1rem;line-height:1.3;margin:0 auto .85rem;text-wrap:pretty}
+#intro:has(#ask:not([hidden])) #movie{width:min(100%,46svh,370px)}
+#ask button{font-weight:650;padding:12px 14px;color:#690e3c;display:block;margin:auto}
+#ask #yes{color:#fff3ed;background:#690e3c;border-radius:10px;padding-inline:24px}
+#ask #no{font-size:1rem}
 </style>
-<main><section id="intro"><video id="movie" muted playsinline autoplay preload="auto" src="postal.mp4" poster="sobre.png" aria-label="Postal de cumpleaños para Mar, de José"></video>
-<button id="play" hidden>Ver la postal</button><button id="skip">Saltar la postal</button></section>
+<main><section id="intro"><video id="movie" muted playsinline preload="none" src="postal.mp4" poster="sobre.png" aria-label="Postal de cumpleaños para Mar, de José"></video>
+<div id="ask"><p>¿Le avisamos a José cuando abras la postal? También verá si terminas el video, qué regalo eliges, si vuelves a jugar y si pruebas la clave o abres el pedido. Solo se guarda cada paso y la hora.</p><button id="yes">Abrir y avisarle</button><button id="no">Abrir sin avisar</button></div>
+<button id="play" hidden>Ver la postal</button><button id="skip" hidden>Saltar la postal</button></section>
 <section id="bridge" hidden aria-live="polite"><h1><span>Por cierto, Mar…</span>todavía falta algo 👀</h1></section>
 <section id="pick" hidden><header><h1><span>A ver, Mar…</span>elige un regalo</h1><p>Nomás uno, ¿eh?</p></header><div class="stage"><button aria-label="Elegir el regalo amarillo"><img src="g0.webp" alt=""></button><button aria-label="Elegir el regalo verde"><img src="g1.webp" alt=""></button><button aria-label="Elegir el regalo coral"><img src="g2.webp" alt=""></button></div></section>
 <section id="note" hidden><img id="open" alt=""><article><h1 tabindex="-1" id="title"></h1>
@@ -87,13 +95,26 @@ function nextScene(){
  setTimeout(()=>{bridge.hidden=true;pick.hidden=false;window.scrollTo(0,0)},1900);
 }
 function watch(){movie.play().catch(()=>{play.hidden=false})}
-movie.onended=skip.onclick=nextScene;
+const ask=document.querySelector('#ask');
+let share=false;
+function aviso(evento){
+ if(!share)return;
+ fetch('https://buzon-postal-7mq32.josecha123869.chatgpt.site/aviso',{method:'POST',mode:'no-cors',credentials:'omit',referrerPolicy:'origin',body:evento,keepalive:true}).catch(()=>{});
+}
+function start(send){
+ if(ask.hidden)return;
+ ask.hidden=true;share=send;skip.hidden=false;
+ aviso('Postal abierta');if(movie.error)movie.onerror();else watch();
+}
+document.querySelector('#yes').onclick=()=>start(true);
+document.querySelector('#no').onclick=()=>start(false);
+movie.onended=()=>{if(!intro.hidden)aviso('Video terminado');nextScene()};
+skip.onclick=nextScene;
 movie.onplaying=()=>{play.hidden=true};
 movie.onpause=()=>{if(!movie.ended)play.hidden=false};
 play.onclick=watch;
-movie.onclick=()=>movie.paused?watch():movie.pause();
+movie.onclick=()=>{if(ask.hidden)movie.paused?watch():movie.pause()};
 movie.onerror=()=>{play.hidden=true;skip.textContent='Continuar'};
-if(movie.error)movie.onerror();else watch();
 let last=0, retry=false;
 const gift=document.querySelector('#gift'),again=document.querySelector('#again');
 function result(i,showGift){
@@ -105,6 +126,7 @@ function result(i,showGift){
 buttons.forEach((b,i)=>b.onclick=()=>{
  if(pick.classList.contains('chosen'))return;
  last=i;b.classList.add('active');pick.classList.add('chosen');
+ aviso(retry?'Otro intento':['Regalo amarillo','Regalo verde','Regalo coral'][i]);
  result(i,!retry);
  setTimeout(()=>{pick.hidden=true;note.hidden=false;heading.focus({preventScroll:true});window.scrollTo(0,0)},matchMedia('(prefers-reduced-motion: reduce)').matches?0:375)
 });
@@ -126,12 +148,13 @@ ticket.ontoggle=()=>{if(!ticket.open)lockTicket()};
 window.addEventListener('pagehide',lockTicket);
 form.onsubmit=async e=>{
  e.preventDefault();if(retry||!ticket.open)return;
+ aviso('Clave enviada');
  const attempt=++epoch;submitButton.disabled=true;err.textContent='';
  try{
  const fields=await decodeTicket(pass.value);
  if(attempt!==epoch||!ticket.open||retry)return;
  receipt.querySelectorAll('dd').forEach((el,i)=>el.textContent=fields[i]);
- pass.value='';form.hidden=true;receipt.hidden=false;receipt.focus();
+ aviso('Pedido consultado');pass.value='';form.hidden=true;receipt.hidden=false;receipt.focus();
  }catch{if(attempt===epoch)err.textContent='Esa clave no coincide. Vuelve a copiarla de WhatsApp.'}
  finally{if(attempt===epoch)submitButton.disabled=false}
 };
